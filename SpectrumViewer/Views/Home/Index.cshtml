@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HackRF Spectrum Analyzer</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --bg: #0b1020;
+            --panel: #121a2f;
+            --panel2: #18233f;
+            --border: #243252;
+            --text: #eef2ff;
+            --text2: #94a3c7;
+            --text3: #64748b;
+            --accent: #38bdf8;
+            --accent2: #0ea5e9;
+            --success: #22c55e;
+            --danger: #ef4444;
+            --warn: #facc15;
+            --peak: #fb7185;
+            --radius: 10px;
+            --mono: 'JetBrains Mono', monospace;
+            --sans: 'Inter', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--sans);
+            min-height: 100vh;
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .app { display: flex; flex-direction: column; min-height: 100vh; }
+
+        .header {
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .title { color: var(--accent); font-family: var(--mono); font-size: 17px; font-weight: 600; }
+
+        .status { display: flex; align-items: center; gap: 8px; }
+
+        .led { width: 10px; height: 10px; border-radius: 50%; background: var(--text3); }
+        .led.connected { background: var(--success); }
+
+        .ip-settings {
+            display: flex; align-items: center; gap: 8px;
+            background: var(--panel2); padding: 6px 10px; border-radius: var(--radius);
+        }
+        .ip-settings label { font-size: 12px; color: var(--text2); }
+        .ip-settings input {
+            width: 140px; background: var(--bg); border: 1px solid var(--border);
+            color: var(--text); padding: 6px 10px; border-radius: 8px;
+        }
+
+        .main-container {
+            display: flex; flex: 1; align-items: stretch;
+            gap: 12px; padding: 12px;
+        }
+
+        .charts-area { flex: 1.25; display: flex; flex-direction: column; gap: 12px; }
+
+        .spectrum-box, .waterfall-box {
+            display: flex; flex-direction: column;
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 10px; min-height: 300px;
+        }
+
+        .panel-title { font-family: var(--mono); font-size: 12px; color: var(--text2); margin-bottom: 8px; }
+
+        .chart-container {
+            flex: 1; display: flex; justify-content: center; align-items: center;
+            overflow: hidden; background: #050816; border: 1px solid var(--border);
+            border-radius: 8px; padding: 6px; min-height: 240px;
+        }
+
+        canvas {
+            display: block; width: 100% !important; height: auto !important;
+            max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px;
+        }
+
+        .peaks-area {
+            width: 280px; display: flex; flex-direction: column;
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); overflow: hidden; min-height: 300px;
+        }
+
+        .peaks-header {
+            background: var(--panel2); padding: 12px; margin-bottom: 0;
+            border-bottom: 1px solid var(--border); color: var(--text);
+            font-weight: 600; font-family: var(--mono); font-size: 12px;
+        }
+
+        .peaks-list { flex: 1; overflow-y: auto; padding: 10px; }
+        .peaks-list:empty { display: flex; justify-content: center; align-items: center; }
+        .peaks-list:empty::before { content: "brak sygnalow"; color: var(--text2); font-family: var(--sans); font-size: 14px; }
+
+        .peak-item {
+            background: var(--panel2); border: 1px solid var(--border);
+            border-left: 3px solid var(--peak); border-radius: 8px;
+            padding: 10px; margin-bottom: 8px;
+        }
+        .peak-item:hover { background: #1d2a49; }
+        .peak-freq { color: var(--peak); font-family: var(--mono); font-size: 13px; }
+        .peak-power { margin-top: 4px; font-size: 12px; }
+        .peak-snr { margin-top: 2px; color: var(--text2); font-size: 11px; }
+
+        .crow-panel {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 14px; margin: 0 12px 12px;
+        }
+
+        .source-selector { display: flex; gap: 10px; margin-bottom: 14px; }
+
+        .source-btn {
+            position: relative; flex: 1; background: var(--panel2);
+            border: 1px solid var(--border); color: var(--text2);
+            padding: 10px; border-radius: 8px; cursor: pointer; transition: 0.2s;
+        }
+        .source-btn:hover { border-color: var(--accent); color: var(--text); }
+        .source-btn.active {
+            background: rgba(56, 189, 248, 0.25); border-color: var(--accent);
+            color: var(--text); font-weight: 600; box-shadow: inset 0 -3px 0 var(--accent);
+        }
+
+        .controls-bar {
+            background: var(--panel); border-top: 1px solid var(--border);
+            padding: 10px 20px; display: flex; justify-content: center;
+            align-items: flex-end; gap: 16px; flex-wrap: wrap;
+        }
+
+        .controls-bar .control-group { display: flex; flex-direction: column; gap: 5px; }
+        .controls-bar .control-group label { color: var(--text2); font-size: 11px; }
+        .controls-bar .control-group input,
+        .controls-bar .control-group select {
+            background: var(--bg); border: 1px solid var(--border);
+            color: var(--text); padding: 8px 10px; border-radius: 8px;
+            font-size: 12px; width: 100px;
+        }
+        .controls-bar .control-group input:focus,
+        .controls-bar .control-group select:focus { outline: none; border-color: var(--accent); }
+
+        button {
+            background: var(--panel2); border: 1px solid var(--border);
+            color: var(--text); padding: 8px 14px; border-radius: 8px;
+            cursor: pointer; font-family: var(--mono); transition: 0.2s;
+        }
+        button:hover { border-color: var(--accent); }
+
+        .amp-on { background: var(--success); border-color: var(--success); color: #00110a; }
+        .amp-off { background: var(--danger); border-color: var(--danger); color: white; }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+        .field-row {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 6px; margin-bottom: 8px;
+        }
+        .field-col { display: flex; flex-direction: column; gap: 3px; }
+        .field-col label { font-size: 8px; color: #8b949e; text-transform: uppercase; }
+        .field-col input, .field-col select {
+            background: #0d1117; border: 1px solid #30363d;
+            padding: 4px 8px; border-radius: 4px; color: #00d4ff;
+            font-family: monospace; font-size: 11px;
+        }
+        .field-col input:focus, .field-col select:focus { outline: none; border-color: var(--accent); }
+
+        .info-bar {
+            display: flex; align-items: center; gap: 8px;
+            background: #0d1117; border: 1px solid #30363d;
+            border-radius: 4px; padding: 4px 8px; margin-bottom: 8px;
+            font-size: 10px; color: #8b949e;
+        }
+        .info-bar .dot {
+            width: 8px; height: 8px; border-radius: 50%; background: #555; display: inline-block;
+        }
+        .info-bar button {
+            margin-left: auto; background: #0d1117; border: 1px solid #30363d;
+            padding: 2px 8px; border-radius: 4px; color: #e6edf3;
+            cursor: pointer; font-size: 9px;
+        }
+        .action-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+        .status-span { font-size: 10px; color: #ffa500; }
+
+        .section-divider {
+            display: flex; align-items: center; gap: 8px; margin-top: 10px;
+            padding-top: 8px; border-top: 1px solid #30363d;
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+
+    <!-- HEADER -->
+    <div class="header">
+        <div class="title">📡 HACKRF SPECTRUM ANALYZER</div>
+        <div class="ip-settings">
+            <label>🔧 BACKEND IP:</label>
+            <input type="text" id="backendIp" value="localhost" placeholder="IP">
+            <button id="applyIpBtn">OK</button>
+        </div>
+        <div class="ip-settings">
+            <label>📡 LORA IP:</label>
+            <input type="text" id="loraIp" value="127.0.0.1" placeholder="IP">
+            <button id="applyLoraIpBtn">OK</button>
+        </div>
+        <div class="status">
+            <div class="led" id="statusLed"></div>
+            <span id="statusText" style="font-size:10px;">ŁĄCZENIE...</span>
+        </div>
+    </div>
+
+    <!-- MAIN -->
+    <div class="main-container">
+        <div class="charts-area">
+            <div class="spectrum-box">
+                <div class="panel-title">📈 SPECTRUM</div>
+                <div class="chart-container">
+                    <canvas id="spectrumCanvas"></canvas>
+                </div>
+            </div>
+            <div class="waterfall-box">
+                <div class="panel-title">🌊 WATERFALL</div>
+                <div class="chart-container">
+                    <canvas id="waterfallCanvas"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="peaks-area">
+            <div class="peaks-header">🔍 PEAKS</div>
+            <div class="peaks-list" id="peaksList"></div>
+        </div>
+    </div>
+
+    <!-- NADAJNIK PANEL -->
+    <div class="crow-panel">
+        <div style="font-size:12px;font-weight:bold;color:#00d4ff;margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid #30363d;display:flex;align-items:center;gap:8px">
+            📡 NADAJNIK
+            <div class="ip-settings" style="margin-left:auto;background:#0d1117;padding:2px 8px;">
+                <label style="font-size:8px;">CROW IP:</label>
+                <input type="text" id="crowIp" value="192.168.0.202" style="width:100px;font-size:10px;">
+                <button id="crowApplyIpBtn" style="padding:2px 6px;font-size:8px;">USTAW</button>
+            </div>
+            <span id="crowConnDot" style="width:8px;height:8px;border-radius:50%;background:#555;display:inline-block"></span>
+            <span id="crowConnLabel" style="font-size:9px;color:#8b949e">nieznany</span>
+        </div>
+
+        <!-- SOURCE SELECTOR -->
+        <div class="source-selector">
+            <button id="sourceHackrfBtn" class="source-btn">📡 HACKRF (C++ / Crow)</button>
+            <button id="sourceLoraBtn" class="source-btn">🔷 LORA (Python Jammer)</button>
+        </div>
+
+        <!-- ===== HACKRF SECTION ===== -->
+        <div id="hackrfSection" style="display:none;">
+            <div class="info-bar">
+                ↓ Wczytane z /get_params:&nbsp;
+                <span id="crowFetchedLabel" style="color:#e6edf3;font-family:monospace">—</span>
+                <button onclick="crowFetchParams()">Odśwież</button>
+            </div>
+
+            <div class="field-row">
+                <div class="field-col">
+                    <label>Częstotliwość (Hz)</label>
+                    <input type="number" id="crowFreq" value="433125000" step="1000">
+                </div>
+                <div class="field-col">
+                    <label>Gain (dB)</label>
+                    <input type="number" id="crowGain" value="47" min="0" max="62" step="1">
+                </div>
+                <div class="field-col">
+                    <label>Sample rate (Hz)</label>
+                    <input type="number" id="crowSampRate" value="1000000" step="1000">
+                </div>
+                <div class="field-col">
+                    <label>Bandwidth (Hz)</label>
+                    <input type="number" id="crowBWidth" value="1000000" step="1000">
+                </div>
+                <div class="field-col">
+                    <label>Amplituda</label>
+                    <input type="number" id="crowAmp" value="4.0" min="0.1" max="20" step="0.1">
+                </div>
+                <div class="field-col">
+                    <label>F_TONE (Hz)</label>
+                    <input type="number" id="crowFTone" value="1000.0" min="0" max="100000" step="100">
+                </div>
+                <div class="field-col">
+                    <label>Nadaj plik</label>
+                    <button id="crowNadajBtn" onclick="crowToggleNadaj()"
+                            style="background:#da3633;border:none;padding:4px 10px;border-radius:4px;color:white;font-weight:bold;cursor:pointer;font-size:10px">
+                        OFF
+                    </button>
+                </div>
+                <div class="field-col">
+                    <label>Wzmacniacz (AMP)</label>
+                    <div style="display:flex;align-items:center;gap:6px;">
+                        <button id="crowAmpBtn" onclick="crowToggleAmp()"
+                                style="background:#238636;border:none;padding:4px 10px;border-radius:4px;color:white;font-weight:bold;cursor:pointer;font-size:10px">
+                            ON
+                        </button>
+                        <span style="font-size:10px;color:#8b949e" id="crowAmpStatus">włączony</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="action-row">
+                <button id="crowSendBtn" onclick="crowSendParams()"
+                        style="background:#238636;border:none;padding:5px 14px;border-radius:4px;color:white;font-weight:bold;cursor:pointer;font-size:11px">
+                    📡 Wyślij parametry (HackRF)
+                </button>
+                <span id="crowStatus" class="status-span"></span>
+            </div>
+        </div>
+
+        <!-- ===== LORA SECTION ===== -->
+        <div id="loraSection" style="display:none;">
+            <!-- Status bar z healthcheck + status -->
+            <div class="info-bar">
+                🔷 LoRa Jammer API &nbsp;
+                <span class="dot" id="loraStatusDot"></span>
+                <span id="loraStatusText" style="font-size:9px;">nieznany</span>
+                &nbsp;|&nbsp;
+                <span id="loraHealthText" style="font-size:9px;color:#8b949e;">health: —</span>
+                <button onclick="loraFetchAll()">Odśwież</button>
+            </div>
+
+            <!-- Running status -->
+            <div style="margin-bottom:8px;font-size:9px;color:#8b949e;" id="loraRunningStatus">
+                Status: ❌ zatrzymany
+            </div>
+
+            <!-- Radio config -->
+            <div style="font-size:9px;color:#8b949e;margin-bottom:4px;text-transform:uppercase;letter-spacing:1px;">
+                Konfiguracja Radiowa
+            </div>
+            <div class="field-row">
+                <div class="field-col">
+                    <label>Kanał (0-23)</label>
+                    <input type="number" id="loraChannel" value="9" min="0" max="23">
+                </div>
+                <div class="field-col">
+                    <!-- frequency jest readonly – pobierane z API -->
+                    <label>Częstotliwość (tylko odczyt)</label>
+                    <input type="number" id="loraFrequency" value="" placeholder="z API" readonly
+                           style="background:#0d1117;border:1px solid #30363d;padding:4px 8px;border-radius:4px;color:#6b7f94;font-family:monospace;font-size:11px;">
+                </div>
+                <div class="field-col">
+                    <label>Moc (10/13/17/22)</label>
+                    <select id="loraPower">
+                        <option value="10">10 dBm</option>
+                        <option value="13">13 dBm</option>
+                        <option value="17">17 dBm</option>
+                        <option value="22" selected>22 dBm</option>
+                    </select>
+                </div>
+                <div class="field-col">
+                    <label>Tryb zakłócania</label>
+                    <select id="loraMode">
+                        <option value="continuous">Ciągły</option>
+                        <option value="periodic">Okresowy</option>
+                        <option value="reactive" selected>Reaktywny</option>
+                    </select>
+                </div>
+                <div class="field-col">
+                    <label>Interwał (s)</label>
+                    <input type="number" id="loraInterval" value="0.3" min="0.1" step="0.1">
+                </div>
+                <div class="field-col">
+                    <label>Payload</label>
+                    <input type="text" id="loraPayload" value="JAMMER_NOISE_GARBAGE">
+                </div>
+            </div>
+
+            <!-- System config -->
+            <div style="font-size:9px;color:#8b949e;margin-bottom:4px;margin-top:6px;text-transform:uppercase;letter-spacing:1px;">
+                Konfiguracja Systemowa
+            </div>
+            <div class="field-row">
+                <div class="field-col">
+                    <label>Port COM</label>
+                    <input type="text" id="loraSerialPort" value="COM4">
+                </div>
+                <div class="field-col">
+                    <label>Adres własny</label>
+                    <input type="number" id="loraAddress" value="65535">
+                </div>
+                <div class="field-col">
+                    <label>Adres docelowy</label>
+                    <input type="number" id="loraTargetAddress" value="65535">
+                </div>
+                <div class="field-col">
+                    <label>Debug</label>
+                    <select id="loraDebug">
+                        <option value="true" selected>true</option>
+                        <option value="false">false</option>
+                    </select>
+                </div>
+                <!-- proxy_url – readonly, tylko odczyt z API -->
+                <div class="field-col">
+                    <label>Proxy URL (tylko odczyt)</label>
+                    <input type="text" id="loraProxyUrl" placeholder="z API" readonly
+                           style="background:#0d1117;border:1px solid #30363d;padding:4px 8px;border-radius:4px;color:#6b7f94;font-family:monospace;font-size:11px;">
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="action-row">
+                <button id="loraSendConfigBtn" onclick="loraSendConfig()"
+                        style="background:#7b2cbf;border:none;padding:5px 14px;border-radius:4px;color:white;font-weight:bold;cursor:pointer;font-size:11px">
+                    🔷 Zapisz konfigurację LoRa
+                </button>
+                <button id="loraStartBtn" onclick="loraStart()"
+                        style="background:#238636;border:none;padding:5px 14px;border-radius:4px;color:white;font-weight:bold;cursor:pointer;font-size:11px">
+                    ▶ START zakłócania
+                </button>
+                <button id="loraStopBtn" onclick="loraStop()"
+                        style="background:#da3633;border:none;padding:5px 14px;border-radius:4px;color:white;cursor:pointer;font-size:11px">
+                    ⏹ STOP zakłócania
+                </button>
+                <span id="loraActionStatus" class="status-span"></span>
+            </div>
+        </div>
+
+        <!-- GLOBAL SEND -->
+        <div class="section-divider">
+            <button id="globalSendBtn" onclick="sendCurrentSourceParams()"
+                    style="background:#238636;border:none;padding:5px 14px;border-radius:4px;color:white;cursor:pointer;font-size:11px">
+                📡 Wyślij parametry (aktywne źródło)
+            </button>
+            <span id="globalStatus" class="status-span"></span>
+        </div>
+    </div>
+
+    <!-- CONTROLS BAR -->
+    <div class="controls-bar">
+        <div class="control-group">
+            <label>CENTER (MHz)</label>
+            <input type="number" id="cfgCenter" value="446.00625" step="0.1">
+        </div>
+        <div class="control-group">
+            <label>FFT</label>
+            <select id="cfgFft">
+                <option value="512">512</option>
+                <option value="1024" selected>1024</option>
+                <option value="2048">2048</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>LNA</label>
+            <input type="number" id="lnaValue" value="32" min="0" max="40" step="8">
+        </div>
+        <div class="control-group">
+            <label>VGA</label>
+            <input type="number" id="vgaValue" value="40" min="0" max="62" step="2">
+        </div>
+        <div class="control-group">
+            <label>AMP</label>
+            <button id="ampBtn" class="amp-on" style="width:45px;">ON</button>
+        </div>
+        <button id="applyBtn">ZASTOSUJ</button>
+        <button id="applyGainsBtn">ZMIEŃ MOC</button>
+        <button id="stopBtn">STOP</button>
+    </div>
+
+</div><!-- /.app -->
+
+<script>
+// ============================================================
+// WaterfallChart (zoptymalizowany)
+// ============================================================
+class WaterfallChart {
+    constructor(canvasId, options = {}) {
+        this.canvas = document.getElementById(canvasId);
+        this.ctx = this.canvas.getContext('2d', { willReadFrequently: false });
+        this.maxRows = options.maxRows || 200;
+        this.colorMap = options.colorMap || 'jet';
+        this.minPower = options.minPower || -120;
+        this.maxPower = options.maxPower || 0;
+        this.pixelsPerRow = options.pixelsPerRow || 2;
+        this.colorCache = new Uint8Array(256 * 3);
+        this.buildColorCache();
+        this.rows = [];
+        this.labels = [];
+        this.dirty = true;
+        this.offscreenCanvas = null;
+        this.offscreenCtx = null;
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.drawTimeout = null;
+        this.lastDrawTime = 0;
+        this.minDrawInterval = 33;
+    }
+
+    buildColorCache() {
+        for (let i = 0; i < 256; i++) {
+            const v = i / 255;
+            let r, g, b;
+            if (this.colorMap === 'jet') {
+                if (v < 0.125)      { r = 0; g = 0; b = 0.5 + 0.5 * (v / 0.125); }
+                else if (v < 0.375) { r = 0; g = 0.5 * ((v - 0.125) / 0.25); b = 1; }
+                else if (v < 0.625) { r = 0.5 * ((v - 0.375) / 0.25); g = 0.5 + 0.5 * ((v - 0.375) / 0.25); b = 1 - ((v - 0.375) / 0.25); }
+                else if (v < 0.875) { r = 0.5 + 0.5 * ((v - 0.625) / 0.25); g = 1 - ((v - 0.625) / 0.25); b = 0; }
+                else                { r = 1 - 0.5 * ((v - 0.875) / 0.125); g = 0; b = 0; }
+            } else if (this.colorMap === 'viridis') {
+                r = v; g = 1 - v; b = 0.5 + v * 0.5;
+            } else if (this.colorMap === 'hot') {
+                if (v < 0.33)      { r = v * 3; g = 0; b = 0; }
+                else if (v < 0.66) { r = 1; g = (v - 0.33) * 3; b = 0; }
+                else               { r = 1; g = 1; b = (v - 0.66) * 3; }
+            } else { r = v; g = v; b = v; }
+            const idx = i * 3;
+            this.colorCache[idx]     = Math.floor(Math.max(0, Math.min(1, r)) * 255);
+            this.colorCache[idx + 1] = Math.floor(Math.max(0, Math.min(1, g)) * 255);
+            this.colorCache[idx + 2] = Math.floor(Math.max(0, Math.min(1, b)) * 255);
+        }
+    }
+
+    resize() {
+        const rect = this.canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        const physicalW = Math.floor(rect.width * dpr);
+        const physicalH = Math.floor(rect.height * dpr);
+        if (this.canvas.width === physicalW && this.canvas.height === physicalH) return;
+        this.canvas.width = physicalW;
+        this.canvas.height = physicalH;
+        this.cssWidth = rect.width;
+        this.cssHeight = rect.height;
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.ctx.imageSmoothingEnabled = false;
+        this.offscreenCanvas = document.createElement('canvas');
+        this.offscreenCanvas.width = physicalW;
+        this.offscreenCanvas.height = physicalH;
+        this.offscreenCtx = this.offscreenCanvas.getContext('2d', { willReadFrequently: true });
+        this.offscreenCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const newMaxRows = Math.floor(this.cssHeight / this.pixelsPerRow);
+        if (newMaxRows !== this.maxRows) {
+            this.maxRows = newMaxRows;
+            if (this.rows.length > this.maxRows) {
+                this.rows = this.rows.slice(0, this.maxRows);
+                this.labels = this.labels.slice(0, this.maxRows);
+            }
+        }
+        this.dirty = true;
+        this.scheduleDraw();
+    }
+
+    addFrame(powerDb, timestamp = Date.now()) {
+        this.rows.unshift(powerDb);
+        this.labels.unshift(new Date(timestamp * 1000).toLocaleTimeString());
+        if (this.rows.length > this.maxRows) { this.rows.pop(); this.labels.pop(); }
+        this.dirty = true;
+        this.scheduleDraw();
+    }
+
+    scheduleDraw() {
+        const now = performance.now();
+        const timeSinceLastDraw = now - this.lastDrawTime;
+        if (timeSinceLastDraw >= this.minDrawInterval) {
+            if (this.drawTimeout) { clearTimeout(this.drawTimeout); this.drawTimeout = null; }
+            this.draw();
+        } else if (!this.drawTimeout) {
+            const delay = this.minDrawInterval - timeSinceLastDraw;
+            this.drawTimeout = setTimeout(() => { this.drawTimeout = null; this.draw(); }, delay);
+        }
+    }
+
+    draw() {
+        if (!this.dirty || !this.offscreenCtx || this.cssWidth === 0 || this.cssHeight === 0) return;
+        this.lastDrawTime = performance.now();
+        this.dirty = false;
+        const w = this.cssWidth;
+        const h = this.cssHeight;
+        this.offscreenCtx.fillStyle = '#0a0c0f';
+        this.offscreenCtx.fillRect(0, 0, w, h);
+        if (this.rows.length === 0) { this.ctx.drawImage(this.offscreenCanvas, 0, 0); return; }
+        const rowLength = this.rows[0].length;
+        if (rowLength === 0) { this.ctx.drawImage(this.offscreenCanvas, 0, 0); return; }
+        const binWidth = w / rowLength;
+        const dpr = window.devicePixelRatio || 1;
+        const physicalW = Math.ceil(w * dpr);
+        const imageData = this.offscreenCtx.getImageData(0, 0, Math.ceil(w * dpr), Math.ceil(h * dpr));
+        const data = imageData.data;
+        const rowsToDraw = Math.min(this.rows.length, Math.floor(h / this.pixelsPerRow));
+        for (let rowIdx = 0; rowIdx < rowsToDraw; rowIdx++) {
+            const row = this.rows[rowIdx];
+            const yStart = Math.floor(rowIdx * this.pixelsPerRow * dpr);
+            const yEnd = Math.floor(yStart + this.pixelsPerRow * dpr);
+            for (let binIdx = 0; binIdx < rowLength; binIdx++) {
+                const power = row[binIdx];
+                const normalized = Math.max(0, Math.min(1, (power - this.minPower) / (this.maxPower - this.minPower)));
+                const colorIdx = Math.floor(normalized * 255) * 3;
+                const r = this.colorCache[colorIdx];
+                const g = this.colorCache[colorIdx + 1];
+                const b = this.colorCache[colorIdx + 2];
+                const xStart = Math.floor(binIdx * binWidth * dpr);
+                const xEnd = Math.floor((binIdx + 1) * binWidth * dpr);
+                for (let py = yStart; py < yEnd; py++) {
+                    const rowOffset = py * physicalW * 4;
+                    for (let px = xStart; px < xEnd; px++) {
+                        const pixelIdx = rowOffset + px * 4;
+                        data[pixelIdx] = r;
+                        data[pixelIdx + 1] = g;
+                        data[pixelIdx + 2] = b;
+                        data[pixelIdx + 3] = 255;
+                    }
+                }
+            }
+        }
+        this.offscreenCtx.putImageData(imageData, 0, 0);
+        const maxLabels = Math.min(this.labels.length, 10);
+        if (maxLabels > 0) {
+            const labelStep = h / maxLabels;
+            this.offscreenCtx.font = '9px "Share Tech Mono", monospace';
+            this.offscreenCtx.textAlign = 'right';
+            for (let i = 0; i < maxLabels; i++) {
+                const text = this.labels[i];
+                const y = labelStep * i + 12;
+                const textWidth = this.offscreenCtx.measureText(text).width;
+                const x = w - 5;
+                this.offscreenCtx.fillStyle = 'rgba(10,12,15,0.85)';
+                this.offscreenCtx.fillRect(x - textWidth - 4, y - 10, textWidth + 8, 14);
+                this.offscreenCtx.fillStyle = '#6b7f94';
+                this.offscreenCtx.fillText(text, x, y);
+            }
+        }
+        this.offscreenCtx.strokeStyle = '#2a3340';
+        this.offscreenCtx.lineWidth = 1;
+        this.offscreenCtx.strokeRect(0, 0, w, h);
+        this.ctx.drawImage(this.offscreenCanvas, 0, 0);
+    }
+
+    clear() { this.rows = []; this.labels = []; this.dirty = true; this.scheduleDraw(); }
+
+    setColorMap(mapName) {
+        if (['jet', 'viridis', 'hot'].includes(mapName)) {
+            this.colorMap = mapName;
+            this.buildColorCache();
+            this.dirty = true;
+            this.scheduleDraw();
+        }
+    }
+}
+
+// ============================================================
+// Globals
+// ============================================================
+let ws = null;
+let chart = null;
+let waterfall = null;
+let ampState = true;
+let lastFrameTime = 0;
+let frameCount = 0;
+
+let currentBackendIp = localStorage.getItem('backendIp') || 'localhost';
+let currentLoraIp    = localStorage.getItem('loraIp')    || '127.0.0.1';
+let currentSource    = localStorage.getItem('currentSource') || 'hackrf';
+
+function getApiUrl()  { return `http://${currentBackendIp}:8000`; }
+function getWsUrl()   { return `ws://${currentBackendIp}:8000/ws/spectrum/jammer`; }
+function getLoraUrl() { return `http://${currentLoraIp}:5003`; }
+
+// ============================================================
+// Backend IP
+// ============================================================
+function setBackendIp() {
+    const newIp = document.getElementById('backendIp').value.trim();
+    if (newIp) {
+        currentBackendIp = newIp;
+        localStorage.setItem('backendIp', currentBackendIp);
+        reconnectWebSocket();
+        fetchConfig();
+    }
+}
+
+function setLoraIp() {
+    const newIp = document.getElementById('loraIp').value.trim();
+    if (newIp) {
+        currentLoraIp = newIp;
+        localStorage.setItem('loraIp', currentLoraIp);
+        loraFetchAll();
+    }
+}
+
+// ============================================================
+// Source selector
+// ============================================================
+function setSource(source) {
+    currentSource = source;
+    localStorage.setItem('currentSource', currentSource);
+    document.getElementById('sourceHackrfBtn').classList.toggle('active', source === 'hackrf');
+    document.getElementById('sourceLoraBtn').classList.toggle('active', source === 'lora');
+    document.getElementById('hackrfSection').style.display = source === 'hackrf' ? 'block' : 'none';
+    document.getElementById('loraSection').style.display   = source === 'lora'   ? 'block' : 'none';
+}
+
+document.getElementById('sourceHackrfBtn').addEventListener('click', () => setSource('hackrf'));
+document.getElementById('sourceLoraBtn').addEventListener('click',   () => setSource('lora'));
+
+// ============================================================
+// CROW / HackRF
+// ============================================================
+let crowIp     = localStorage.getItem('crowIp') || '192.168.0.202';
+let crowAmpOn  = true;
+let crowNadajOn = false;
+
+document.getElementById('crowIp').value = crowIp;
+
+function getCrowUrl() { return `http://${crowIp}:5024`; }
+
+function setCrowIp() {
+    const newIp = document.getElementById('crowIp').value.trim();
+    if (newIp) {
+        crowIp = newIp;
+        localStorage.setItem('crowIp', crowIp);
+        crowFetchParams();
+    }
+}
+
+function setCrowConn(ok) {
+    document.getElementById('crowConnDot').style.background   = ok ? '#00ff88' : '#ff4444';
+    document.getElementById('crowConnLabel').textContent      = ok ? 'osiągalny' : 'niedostępny';
+}
+
+function setCrowStatus(msg, color) {
+    const s = document.getElementById('crowStatus');
+    s.textContent  = msg;
+    s.style.color  = color || '#ffa500';
+}
+
+window.crowToggleAmp = function() {
+    crowAmpOn = !crowAmpOn;
+    const btn = document.getElementById('crowAmpBtn');
+    btn.textContent = crowAmpOn ? 'ON' : 'OFF';
+    btn.style.background = crowAmpOn ? '#238636' : '#da3633';
+    document.getElementById('crowAmpStatus').textContent = crowAmpOn ? 'włączony' : 'wyłączony';
+};
+
+window.crowToggleNadaj = function() {
+    crowNadajOn = !crowNadajOn;
+    const btn = document.getElementById('crowNadajBtn');
+    btn.textContent = crowNadajOn ? 'ON' : 'OFF';
+    btn.style.background = crowNadajOn ? '#238636' : '#da3633';
+};
+
+window.crowFetchParams = async function() {
+    document.getElementById('crowFetchedLabel').textContent = '…';
+    try {
+        const res = await fetch(getCrowUrl() + '/get_params');
+        if (!res.ok) throw new Error(res.status);
+        const d = await res.json();
+        setCrowConn(true);
+        if (d.freq       != null) document.getElementById('crowFreq').value     = d.freq;
+        if (d.gain       != null) document.getElementById('crowGain').value     = d.gain;
+        if (d.samp_rate  != null) document.getElementById('crowSampRate').value = d.samp_rate;
+        if (d.b_width    != null) document.getElementById('crowBWidth').value   = d.b_width;
+        if (d.amplitude  != null) document.getElementById('crowAmp').value      = d.amplitude;
+        if (d.f_tone     != null) document.getElementById('crowFTone').value    = d.f_tone;
+        if (d.nadawaj_plik != null) {
+            crowNadajOn = d.nadawaj_plik === true || d.nadawaj_plik === 'true';
+            document.getElementById('crowNadajBtn').textContent = crowNadajOn ? 'ON' : 'OFF';
+            document.getElementById('crowNadajBtn').style.background = crowNadajOn ? '#238636' : '#da3633';
+        }
+        if (d.amp_on != null) {
+            crowAmpOn = d.amp_on;
+            document.getElementById('crowAmpBtn').textContent = crowAmpOn ? 'ON' : 'OFF';
+            document.getElementById('crowAmpBtn').style.background = crowAmpOn ? '#238636' : '#da3633';
+            document.getElementById('crowAmpStatus').textContent = crowAmpOn ? 'włączony' : 'wyłączony';
+        }
+        document.getElementById('crowFetchedLabel').textContent = 'OK — ' + new Date().toLocaleTimeString('pl');
+    } catch(e) {
+        setCrowConn(false);
+        document.getElementById('crowFetchedLabel').textContent = 'błąd połączenia';
+    }
+};
+
+window.crowSendParams = async function() {
+    const btn = document.getElementById('crowSendBtn');
+    btn.disabled = true;
+    setCrowStatus('wysyłanie…', '#ffa500');
+    const body = {
+        freq:         parseFloat(document.getElementById('crowFreq').value),
+        gain:         parseFloat(document.getElementById('crowGain').value),
+        samp_rate:    parseFloat(document.getElementById('crowSampRate').value),
+        b_width:      parseFloat(document.getElementById('crowBWidth').value),
+        amplitude:    parseFloat(document.getElementById('crowAmp').value),
+        f_tone:       parseFloat(document.getElementById('crowFTone').value),
+        nadawaj_plik: crowNadajOn,
+        amp_on:       crowAmpOn
+    };
+    try {
+        const res = await fetch(getCrowUrl() + '/set_params', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        setCrowConn(true);
+        setCrowStatus('Wysłano pomyślnie ✓', '#00ff88');
+    } catch(e) {
+        setCrowConn(false);
+        setCrowStatus('Błąd: ' + e.message, '#ff4444');
+    } finally {
+        btn.disabled = false;
+    }
+};
+
+// ============================================================
+// LORA – helpery
+// ============================================================
+let loraRunning = false;
+
+function setLoraConnDot(ok, msg) {
+    document.getElementById('loraStatusDot').style.background = ok ? '#00ff88' : '#ff4444';
+    document.getElementById('loraStatusText').textContent = msg || (ok ? 'osiągalny' : 'niedostępny');
+}
+
+function setLoraActionStatus(msg, color) {
+    const s = document.getElementById('loraActionStatus');
+    s.textContent = msg;
+    s.style.color = color || '#ffa500';
+}
+
+// ============================================================
+// GET /health
+// ============================================================
+async function loraFetchHealth() {
+    try {
+        const res = await fetch(getLoraUrl() + '/health');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        // odpowiedź: { status: "ok", app: "jammer" }
+        document.getElementById('loraHealthText').textContent =
+            `health: ${data.status} (${data.app})`;
+        document.getElementById('loraHealthText').style.color = '#00ff88';
+    } catch(e) {
+        document.getElementById('loraHealthText').textContent = 'health: brak odpowiedzi';
+        document.getElementById('loraHealthText').style.color = '#ff4444';
+    }
+}
+
+// ============================================================
+// GET /api/status
+// ============================================================
+async function loraFetchStatus() {
+    try {
+        const res = await fetch(getLoraUrl() + '/api/status');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        // odpowiedź: { status: "success", running: true, jamming_mode: "reactive" }
+        setLoraConnDot(true, 'online');
+        loraRunning = data.running === true;
+        const modeLabel = data.jamming_mode ? ` | tryb: ${data.jamming_mode}` : '';
+        document.getElementById('loraRunningStatus').innerHTML =
+            loraRunning
+            ? `🟢 Status: AKTYWNY${modeLabel}`
+            : `🔴 Status: ZATRZYMANY${modeLabel}`;
+        // synchronizuj select trybu jeśli różny
+        if (data.jamming_mode) {
+            document.getElementById('loraMode').value = data.jamming_mode;
+        }
+    } catch(e) {
+        setLoraConnDot(false, 'offline');
+        loraRunning = false;
+        document.getElementById('loraRunningStatus').innerHTML = '⚠️ Status: brak połączenia z API LoRa';
+    }
+}
+
+// ============================================================
+// GET /api/config
+// ============================================================
+async function loraFetchConfig() {
+    try {
+        const res = await fetch(getLoraUrl() + '/api/config');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        // odpowiedź: { channel, frequency, power, jamming_mode, jamming_interval, jamming_payload }
+        if (data.channel           !== undefined) document.getElementById('loraChannel').value   = data.channel;
+        if (data.frequency         !== undefined) document.getElementById('loraFrequency').value = data.frequency; // readonly
+        if (data.power             !== undefined) document.getElementById('loraPower').value     = data.power;
+        if (data.jamming_mode      !== undefined) document.getElementById('loraMode').value      = data.jamming_mode;
+        if (data.jamming_interval  !== undefined) document.getElementById('loraInterval').value  = data.jamming_interval;
+        if (data.jamming_payload   !== undefined) document.getElementById('loraPayload').value   = data.jamming_payload;
+    } catch(e) { console.error('loraFetchConfig:', e); }
+}
+
+// ============================================================
+// GET /api/system-config
+// ============================================================
+async function loraFetchSystemConfig() {
+    try {
+        const res = await fetch(getLoraUrl() + '/api/system-config');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        // odpowiedź: { address, target_address, proxy_url, debug, serial_port }
+        if (data.serial_port    !== undefined) document.getElementById('loraSerialPort').value    = data.serial_port;
+        if (data.address        !== undefined) document.getElementById('loraAddress').value       = data.address;
+        if (data.target_address !== undefined) document.getElementById('loraTargetAddress').value = data.target_address;
+        if (data.debug          !== undefined) document.getElementById('loraDebug').value         = String(data.debug);
+        if (data.proxy_url      !== undefined) document.getElementById('loraProxyUrl').value      = data.proxy_url; // readonly
+    } catch(e) { console.error('loraFetchSystemConfig:', e); }
+}
+
+// Odśwież wszystko naraz
+async function loraFetchAll() {
+    await Promise.all([
+        loraFetchHealth(),
+        loraFetchStatus(),
+        loraFetchConfig(),
+        loraFetchSystemConfig()
+    ]);
+}
+
+// ============================================================
+// POST /api/config
+// ============================================================
+async function loraSendConfig() {
+    const radioConfig = {
+        channel:          parseInt(document.getElementById('loraChannel').value),
+        power:            parseInt(document.getElementById('loraPower').value),
+        jamming_mode:     document.getElementById('loraMode').value,
+        jamming_interval: parseFloat(document.getElementById('loraInterval').value),
+        jamming_payload:  document.getElementById('loraPayload').value
+    };
+    // Wszystkie pola opcjonalne – wysyłamy komplet
+    const systemConfig = {
+        serial_port:    document.getElementById('loraSerialPort').value,
+        address:        parseInt(document.getElementById('loraAddress').value),
+        target_address: parseInt(document.getElementById('loraTargetAddress').value),
+        debug:          document.getElementById('loraDebug').value === 'true'
+    };
+
+    setLoraActionStatus('⏳ Zapisywanie...', '#ffa500');
+    try {
+        const [r1, r2] = await Promise.all([
+            fetch(getLoraUrl() + '/api/config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(radioConfig)
+            }),
+            fetch(getLoraUrl() + '/api/system-config', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(systemConfig)
+            })
+        ]);
+        if (!r1.ok) throw new Error('/api/config HTTP ' + r1.status);
+        if (!r2.ok) throw new Error('/api/system-config HTTP ' + r2.status);
+        setLoraActionStatus('✅ Konfiguracja zapisana!', '#00ff88');
+        setTimeout(() => setLoraActionStatus(''), 2000);
+    } catch(e) {
+        setLoraActionStatus('❌ Błąd: ' + e.message, '#ff4444');
+    }
+}
+
+// ============================================================
+// POST /api/control – start
+// ============================================================
+async function loraStart() {
+    setLoraActionStatus('⏳ Uruchamianie...', '#ffa500');
+    try {
+        const res = await fetch(getLoraUrl() + '/api/control', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'start' })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        // odpowiedź: { status: "success", message: "Started jammer" }
+        const data = await res.json();
+        setLoraActionStatus('✅ ' + (data.message || 'Zakłócanie uruchomione!'), '#00ff88');
+        loraRunning = true;
+        document.getElementById('loraRunningStatus').innerHTML = '🟢 Status: AKTYWNY';
+    } catch(e) {
+        setLoraActionStatus('❌ Błąd: ' + e.message, '#ff4444');
+    }
+}
+
+// ============================================================
+// POST /api/control – stop
+// ============================================================
+async function loraStop() {
+    setLoraActionStatus('⏳ Zatrzymywanie...', '#ffa500');
+    try {
+        const res = await fetch(getLoraUrl() + '/api/control', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'stop' })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        setLoraActionStatus('⏹ ' + (data.message || 'Zakłócanie zatrzymane'), '#ffa500');
+        loraRunning = false;
+        document.getElementById('loraRunningStatus').innerHTML = '🔴 Status: ZATRZYMANY';
+    } catch(e) {
+        setLoraActionStatus('❌ Błąd: ' + e.message, '#ff4444');
+    }
+}
+
+// ============================================================
+// Globalny przycisk – wyślij aktywne źródło
+// Dla LoRa: najpierw config, potem start (sekwencyjnie)
+// ============================================================
+async function sendCurrentSourceParams() {
+    const globalStatus = document.getElementById('globalStatus');
+    globalStatus.textContent = '⏳ wysyłanie…';
+    globalStatus.style.color = '#ffa500';
+    try {
+        if (currentSource === 'hackrf') {
+            await crowSendParams();
+            globalStatus.textContent = '✅ HackRF – wysłano';
+            globalStatus.style.color = '#00ff88';
+        } else {
+            // sekwencja: config → start
+            await loraSendConfig();
+            await loraStart();
+            globalStatus.textContent = '✅ LoRa – config + start';
+            globalStatus.style.color = '#00ff88';
+        }
+        setTimeout(() => globalStatus.textContent = '', 3000);
+    } catch(e) {
+        globalStatus.textContent = '❌ ' + e.message;
+        globalStatus.style.color = '#ff4444';
+    }
+}
+
+// ============================================================
+// Spectrum chart
+// ============================================================
+function initChart() {
+    const canvas = document.getElementById('spectrumCanvas');
+    const ctx = canvas.getContext('2d');
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                data: [],
+                borderColor: '#00e5ff',
+                backgroundColor: 'rgba(0,229,255,0.05)',
+                borderWidth: 1.5, fill: true, tension: 0.1, pointRadius: 0
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: true, animation: false,
+            plugins: { legend: { display: false }, tooltip: { enabled: true, mode: 'index' } },
+            scales: {
+                x: { title: { display: true, text: 'MHz', color: '#6b7f94' }, ticks: { color: '#6b7f94', maxTicksLimit: 5 } },
+                y: { title: { display: true, text: 'dB',  color: '#6b7f94' }, min: -100, max: -30, ticks: { stepSize: 20 } }
+            }
+        }
+    });
+}
+
+function updateChartData(powerData) {
+    if (!chart || !powerData || powerData.length === 0) return;
+    chart.data.datasets[0].data = powerData;
+    const center = parseFloat(document.getElementById('cfgCenter').value) || 446.00625;
+    const start = center - 1;
+    const labels = [];
+    const step = Math.max(1, Math.ceil(powerData.length / 5));
+    for (let i = 0; i < powerData.length; i++) {
+        labels.push(i % step === 0 ? (start + (i / powerData.length) * 2).toFixed(1) : '');
+    }
+    chart.data.labels = labels;
+    chart.update('none');
+    if (waterfall) waterfall.addFrame(powerData);
+}
+
+function updatePeaksList(peaks) {
+    const container = document.getElementById('peaksList');
+    if (!peaks || peaks.length === 0) { container.innerHTML = ''; return; }
+    container.innerHTML = peaks.slice(0, 15).map(p =>
+        `<div class="peak-item">
+            <div class="peak-freq">📡 ${(p.freq_hz / 1e6).toFixed(3)} MHz</div>
+            <div class="peak-power">💪 ${p.power_db.toFixed(1)} dB</div>
+            <div class="peak-snr">📊 SNR: ${p.snr_db.toFixed(1)} dB</div>
+        </div>`
+    ).join('');
+}
+
+function updateMetadata(frame) {
+    if (frame.lna_gain   !== undefined) document.getElementById('lnaValue').value = frame.lna_gain;
+    if (frame.vga_gain   !== undefined) document.getElementById('vgaValue').value = frame.vga_gain;
+    if (frame.amp_enable !== undefined) {
+        ampState = frame.amp_enable;
+        const btn = document.getElementById('ampBtn');
+        btn.innerHTML  = ampState ? 'ON' : 'OFF';
+        btn.className  = ampState ? 'amp-on' : 'amp-off';
+    }
+    frameCount++;
+    const now = performance.now();
+    if (now - lastFrameTime >= 1000) { lastFrameTime = now; frameCount = 0; }
+}
+
+// ============================================================
+// WebSocket
+// ============================================================
+function connectWebSocket() {
+    if (ws) { try { ws.close(); } catch(e) {} }
+    ws = new WebSocket(getWsUrl());
+    ws.onopen = () => {
+        document.getElementById('statusLed').classList.add('connected');
+        document.getElementById('statusText').textContent = 'POŁĄCZONO';
+    };
+    ws.onmessage = (event) => {
+        try {
+            const frame = JSON.parse(event.data);
+            if (frame.power_db) updateChartData(frame.power_db);
+            if (frame.peaks)    updatePeaksList(frame.peaks);
+            updateMetadata(frame);
+        } catch(err) {}
+    };
+    ws.onclose = () => {
+        document.getElementById('statusLed').classList.remove('connected');
+        document.getElementById('statusText').textContent = 'ROZŁĄCZONO';
+        setTimeout(connectWebSocket, 3000);
+    };
+}
+
+function reconnectWebSocket() {
+    if (ws) { try { ws.close(); } catch(e) {} }
+    connectWebSocket();
+}
+
+// ============================================================
+// HackRF backend config
+// ============================================================
+async function applyConfig() {
+    const config = {
+        center_hz:      parseFloat(document.getElementById('cfgCenter').value) * 1e6,
+        sample_rate_hz: 2000000,
+        fft_size:       parseInt(document.getElementById('cfgFft').value),
+        lna_gain:       parseInt(document.getElementById('lnaValue').value),
+        vga_gain:       parseInt(document.getElementById('vgaValue').value),
+        amp_enable:     ampState
+    };
+    try {
+        await fetch(`${getApiUrl()}/spectrum/jammer/config`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(config)
+        });
+    } catch(err) { console.error(err); }
+}
+
+async function applyGains() {
+    const lna = parseInt(document.getElementById('lnaValue').value);
+    const vga = parseInt(document.getElementById('vgaValue').value);
+    const gains = { lna_gain: lna, vga_gain: vga, amp_enable: ampState };
+    const btn = document.getElementById('applyGainsBtn');
+    const origText = btn.innerHTML;
+    btn.innerHTML = '⏳'; btn.style.background = '#ffa500';
+    try {
+        await fetch(`${getApiUrl()}/spectrum/jammer/gains`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(gains)
+        });
+        btn.innerHTML = '✅'; btn.style.background = '#238636';
+    } catch(err) {
+        btn.innerHTML = '❌'; btn.style.background = '#da3633';
+    } finally {
+        setTimeout(() => { btn.innerHTML = origText; btn.style.background = ''; }, 1000);
+    }
+}
+
+async function stopStreaming() {
+    try { await fetch(`${getApiUrl()}/spectrum/jammer/stop`, { method: 'POST' }); } catch(err) {}
+}
+
+async function fetchConfig() {
+    try {
+        const res = await fetch(`${getApiUrl()}/spectrum/jammer/config`);
+        const config = await res.json();
+        if (config.center_hz) {
+            document.getElementById('cfgCenter').value = (config.center_hz / 1e6).toFixed(4);
+            document.getElementById('cfgFft').value    = config.fft_size  || 1024;
+            document.getElementById('lnaValue').value  = config.lna_gain  || 32;
+            document.getElementById('vgaValue').value  = config.vga_gain  || 40;
+        }
+        if (config.amp_enable !== undefined) {
+            ampState = config.amp_enable;
+            const btn = document.getElementById('ampBtn');
+            btn.innerHTML = ampState ? 'ON' : 'OFF';
+            btn.className = ampState ? 'amp-on' : 'amp-off';
+        }
+    } catch(err) { console.error(err); }
+}
+
+// ============================================================
+// Event listeners
+// ============================================================
+document.getElementById('applyBtn').addEventListener('click', applyConfig);
+document.getElementById('applyGainsBtn').addEventListener('click', applyGains);
+document.getElementById('stopBtn').addEventListener('click', stopStreaming);
+document.getElementById('applyIpBtn').addEventListener('click', setBackendIp);
+document.getElementById('applyLoraIpBtn').addEventListener('click', setLoraIp);
+document.getElementById('crowApplyIpBtn').addEventListener('click', setCrowIp);
+
+document.getElementById('ampBtn').addEventListener('click', () => {
+    ampState = !ampState;
+    const btn = document.getElementById('ampBtn');
+    btn.innerHTML = ampState ? 'ON' : 'OFF';
+    btn.className = ampState ? 'amp-on' : 'amp-off';
+});
+
+document.getElementById('cfgCenter').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') applyConfig();
+});
+
+// ============================================================
+// Boot
+// ============================================================
+document.getElementById('backendIp').value = currentBackendIp;
+document.getElementById('loraIp').value    = currentLoraIp;
+
+initChart();
+waterfall = new WaterfallChart('waterfallCanvas', {
+    maxRows: 200, colorMap: 'jet', minPower: -100, maxPower: -30, pixelsPerRow: 2
+});
+connectWebSocket();
+fetchConfig();
+crowFetchParams();
+loraFetchAll();   // health + status + config + system-config naraz
+setSource(currentSource);
+</script>
+</body>
+</html>

@@ -1,0 +1,434 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+    --bg: #0b1020;
+    --panel: #121a2f;
+    --panel2: #18233f;
+    --border: #243252;
+    --text: #eef2ff;
+    --text2: #94a3c7;
+    --text3: #64748b;
+    --accent: #38bdf8;
+    --accent2: #0ea5e9;
+    --success: #22c55e;
+    --danger: #ef4444;
+    --warn: #facc15;
+    --peak: #fb7185;
+    --radius: 10px;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.title {
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.led {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--text3);
+}
+
+    .led.connected {
+        background: var(--success);
+    }
+
+.ip-settings {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel2);
+    padding: 6px 10px;
+    border-radius: var(--radius);
+}
+
+    .ip-settings label {
+        font-size: 12px;
+        color: var(--text2);
+    }
+
+    .ip-settings input {
+        width: 140px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 6px 10px;
+        border-radius: 8px;
+    }
+
+.main-container {
+    display: flex;
+    flex: 1;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+}
+
+.charts-area {
+    flex: 1.25;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.spectrum-box,
+.waterfall-box {
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    min-height: 300px;
+}
+
+.panel-title,
+.peaks-header {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text2);
+    margin-bottom: 8px;
+}
+
+.chart-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+    background: #050816;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px;
+    min-height: 240px;
+}
+
+canvas {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 6px;
+}
+
+.peaks-area {
+    width: 280px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    min-height: 300px;
+}
+
+.peaks-header {
+    background: var(--panel2);
+    padding: 12px;
+    margin-bottom: 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-weight: 600;
+}
+
+.peaks-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+}
+
+    /* Poprawka 2: wycentrowanie komunikatu "brak sygnalow" */
+    .peaks-list:empty {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+
+        .peaks-list:empty::before {
+            content: "brak sygnalow";
+            color: var(--text2);
+            font-family: var(--sans);
+            font-size: 14px;
+        }
+
+.peak-item {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--peak);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 8px;
+}
+
+    .peak-item:hover {
+        background: #1d2a49;
+    }
+
+.peak-freq {
+    color: var(--peak);
+    font-family: var(--mono);
+    font-size: 13px;
+}
+
+.peak-power {
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.peak-snr {
+    margin-top: 2px;
+    color: var(--text2);
+    font-size: 11px;
+}
+
+.crow-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin: 0 12px 12px;
+}
+
+.source-selector {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.source-btn {
+    position: relative;
+    flex: 1;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text2);
+    padding: 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+    .source-btn:hover {
+        border-color: var(--accent);
+        color: var(--text);
+    }
+
+    .source-btn.active {
+        background: rgba(56, 189, 248, 0.25);
+        border-color: var(--accent);
+        color: var(--text);
+        font-weight: 600;
+        box-shadow: inset 0 -3px 0 var(--accent);
+    }
+
+.crow-grid,
+.lora-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+    .control-group label {
+        color: var(--text2);
+        font-size: 11px;
+    }
+
+    .control-group input,
+    .control-group select {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+    }
+
+        .control-group input:focus,
+        .control-group select:focus,
+        .ip-settings input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+button {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: var(--mono);
+    transition: 0.2s;
+}
+
+    button:hover {
+        border-color: var(--accent);
+    }
+
+#crowAmpBtn,
+#loraStartBtn {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #00111f;
+    font-weight: 600;
+}
+
+#crowNadajBtn,
+#loraStopBtn {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: white;
+}
+
+#crowSendBtn,
+#loraSendConfigBtn {
+    margin-top: 8px;
+    min-width: 160px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-weight: 600;
+}
+
+#crowSendBtn {
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    color: #00111f;
+}
+
+    #crowSendBtn:hover {
+        background: var(--accent2);
+        border-color: var(--accent2);
+    }
+
+#loraSendConfigBtn {
+    background: #6d28d9;
+    border: 1px solid #7c3aed;
+    color: white;
+}
+
+    #loraSendConfigBtn:hover {
+        background: #7c3aed;
+    }
+
+.controls-bar {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+    /* Poprawka 1: spójne style dla grupy sterowania w controls-bar */
+    .controls-bar .control-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+    }
+
+        .controls-bar .control-group input,
+        .controls-bar .control-group select {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            color: var(--text);
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            width: 100px; /* zachowanie pierwotnej szerokości */
+        }
+
+            .controls-bar .control-group input:focus,
+            .controls-bar .control-group select:focus {
+                outline: none;
+                border-color: var(--accent);
+            }
+
+#ampBtn {
+    width: 60px;
+}
+
+.amp-on {
+    background: var(--success);
+    border-color: var(--success);
+    color: #00110a;
+}
+
+.amp-off {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: white;
+}
+
+#loraActionStatus,
+#crowStatus,
+#globalStatus,
+#loraRunningStatus,
+#crowConnLabel {
+    color: var(--text2);
+    font-size: 12px;
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 10px;
+}

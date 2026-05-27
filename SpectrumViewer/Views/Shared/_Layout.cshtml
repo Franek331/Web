@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] — Spectrum Analyzer</title>
+    <link rel="stylesheet" href="~/css/spectrum.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="app-header">
+        <div class="header-brand">
+            <span class="brand-icon">◈</span>
+            <span class="brand-name">SPECTRUM ANALYZER</span>
+        </div>
+        <div class="header-status">
+            <span class="status-dot" id="ws-dot"></span>
+            <span class="status-label" id="ws-label">DISCONNECTED</span>
+        </div>
+    </header>
+    <main>
+        @RenderBody()
+    </main>
+    @RenderSection("Scripts", required: false)
+</body>
+</html>

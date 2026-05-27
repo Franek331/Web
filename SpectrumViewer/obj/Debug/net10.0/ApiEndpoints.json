@@ -1,0 +1,44 @@
+[
+  {
+    "ContainingType": "SpectrumViewer.Controllers.SpectrumController",
+    "Method": "GetConfig",
+    "RelativePath": "api/spectrum/jammer/config",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "SpectrumViewer.Controllers.SpectrumController",
+    "Method": "SetConfig",
+    "RelativePath": "api/spectrum/jammer/config",
+    "HttpMethod": "POST",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [
+      {
+        "Name": "config",
+        "Type": "SpectrumViewer.Models.SpectrumConfig",
+        "IsRequired": true
+      }
+    ],
+    "ReturnTypes": []
+  },
+  {
+    "ContainingType": "SpectrumViewer.Controllers.SpectrumController",
+    "Method": "WebSocketProxy",
+    "RelativePath": "api/spectrum/ws-proxy",
+    "HttpMethod": "GET",
+    "IsController": true,
+    "Order": 0,
+    "Parameters": [],
+    "ReturnTypes": [
+      {
+        "Type": "System.Void",
+        "MediaTypes": [],
+        "StatusCode": 200
+      }
+    ]
+  }
+]
